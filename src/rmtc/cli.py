@@ -11,6 +11,7 @@ import typer
 from .models import NetworkPolicy, RunResult, RunStatus, StepFile
 from .report import write_reports
 from .runner import Runner
+from .source import is_url
 from .stepfile import StepFileError, load_stepfile
 
 app = typer.Typer(
@@ -33,9 +34,9 @@ def run(
         Path, typer.Argument(help="Step file (YAML) that lists the commands to run.")
     ],
     repo: Annotated[
-        Path,
-        typer.Option("--repo", "-r", help="Project directory to copy into the container."),
-    ] = Path("."),
+        str,
+        typer.Option("--repo", "-r", help="Project directory or public repository URL."),
+    ] = ".",
     report_dir: Annotated[
         Path,
         typer.Option("--report-dir", help="Directory for the JSON and Markdown reports."),
@@ -53,7 +54,7 @@ def run(
     ] = False,
 ) -> None:
     """Run every step in a fresh container and report the outcome."""
-    if not repo.is_dir():
+    if not is_url(repo) and not Path(repo).is_dir():
         typer.secho(
             f"error: repository directory not found: {repo}",
             fg=typer.colors.RED,
