@@ -1,0 +1,20 @@
+# The tool checks itself: these are the steps from this project's README.
+image: python:3.12-slim
+network: installs-only
+steps:
+  - id: install-uv
+    type: command
+    run: pip install uv
+    timeout_seconds: 300
+  - id: sync
+    type: command
+    run: uv sync
+    timeout_seconds: 600
+  - id: help
+    type: command
+    run: uv run rmtc --help
+    timeout_seconds: 120
+  - id: unit-tests
+    type: command
+    run: uv run pytest -m "not docker" -q
+    timeout_seconds: 600
