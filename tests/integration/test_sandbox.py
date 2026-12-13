@@ -29,6 +29,7 @@ def test_firewall_is_installed_and_steps_cannot_change_it(docker_client, repo):
         assert "-d 192.168.0.0/16 -j REJECT" in rules
         assert "-d 172.16.0.0/12 -j REJECT" in rules
         assert "-d 10.0.0.0/8 -j REJECT" in rules
+        assert "--dport 53 -j ACCEPT" in rules
 
         session = sandbox.open_session()
         try:
