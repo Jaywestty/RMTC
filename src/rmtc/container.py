@@ -170,6 +170,10 @@ class Sandbox:
                 "fi",
                 "iptables -A OUTPUT -o lo -j ACCEPT",
                 "iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+                # DNS must stay reachable: Docker's embedded resolver forwards to
+                # upstream servers that may live on the host or the VM network.
+                "iptables -A OUTPUT -p udp --dport 53 -j ACCEPT",
+                "iptables -A OUTPUT -p tcp --dport 53 -j ACCEPT",
                 f"for net in {_PRIVATE_NETWORKS}; do iptables -A OUTPUT -d \"$net\" -j REJECT; done",
                 "iptables -A OUTPUT -j ACCEPT",
                 "sysctl -w net.ipv6.conf.all.disable_ipv6=1 >/dev/null 2>&1 || true",
