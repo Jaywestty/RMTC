@@ -26,19 +26,21 @@ Example:
 2. A fix counts only after a clean run in a fresh container.
 3. Anything that cannot be checked is reported as not verified, never as passed.
 4. The tool does not change application code. If the code is at fault, it reports that.
-5. The original repository is never modified. Fixes are delivered as a patch file.
+5. The tool never modifies the repository. Fixes are delivered as a patch file; in agent-driven mode the agent proposes the README edits and the developer reviews them before committing.
 
 ## How it works
 
 | Part | Type | Job |
 |-|-|-|
-| Extractor | Model | Turns the README into ordered steps, each with an expected result |
+| Extractor | Agent or model | Turns the README into ordered steps, each with an expected result |
 | Runner | Code | Runs steps in a container and records output and exit codes |
-| Diagnoser | Model | Reads the failing output and relevant files to find the cause |
-| Fixer | Model | Proposes a README change |
+| Diagnoser | Agent or model | Reads the failing output and relevant files to find the cause |
+| Fixer | Agent or model | Proposes a README change |
 | Verifier | Code | Runs the corrected steps in a fresh container |
 
 Flow: extract, run, diagnose, fix, verify. The diagnose, fix and verify loop stops at a configured number of attempts.
+
+The default mode is agent-driven: the developer's coding agent plays the extractor, diagnoser and fixer roles through the command line (see AGENTS.md), so no model API key is needed - the agent uses the subscription the developer already has. An optional model-driven mode calls any OpenAI compatible API instead, for autonomous runs and CI. In both modes the runner and verifier are code, and their verdict is the only one that counts.
 
 ### Step types
 
@@ -88,6 +90,7 @@ Included:
 2. Linux containers.
 3. Command line use with a local path or a public repository URL.
 4. A report in Markdown and JSON, plus a README patch.
+5. Agent-driven use from an existing coding agent, with no model API key.
 
 Not included:
 
@@ -104,15 +107,15 @@ Not included:
 | Command line | Typer |
 | Data models and validation | Pydantic |
 | Containers | Docker SDK for Python, on Docker Desktop for development |
-| Model access | Any OpenAI compatible API, starting with Groq |
+| Model access | Optional: any OpenAI compatible API, starting with Groq. Agent-driven runs use the developer's own agent and need no API key |
 | Run state | Files saved per run, so an interrupted run can resume |
 | Tests | pytest |
 
-No agent framework. The flow is small enough to write and debug in plain Python.
+No agent framework. The flow is small enough to write and debug in plain Python. The tool is built to be driven by agents (a command line with JSON output first, an MCP server later) rather than to contain one.
 
 ## Model use and limits
 
-Users supply their own API key. Provider, base URL and model are set per role in configuration, so nothing is tied to one vendor.
+This section applies to the optional model-driven mode. Users supply their own API key. Provider, base URL and model are set per role in configuration, so nothing is tied to one vendor. In agent-driven mode the tool makes no model calls at all, and the limits below are your agent's.
 
 Groq free plan limits, from its documentation as checked on 13 December 2026, for `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`:
 
@@ -141,7 +144,7 @@ The tool runs commands from repositories that may be hostile, so this is part of
 2. No Docker socket, no host secrets and no API keys inside the container.
 3. Non-root user by default, with limits on memory, CPU, processes and time.
 4. Package installs need network access. Access to the host machine and local network must be blocked explicitly, because Docker does not do this by default. This must be solved and tested before running repositories you do not trust.
-5. README and repository text are untrusted input to the models. Model output is validated against a schema, and models get no tools that act outside the container.
+5. README and repository text are untrusted input to the models or agents. Model output is validated against a schema, and models get no tools that act outside the container.
 6. Secrets are redacted from logs before they are stored or sent to a provider.
 7. Users are told that parts of the repository are sent to their model provider.
 
@@ -149,31 +152,29 @@ Some READMEs need system packages or root. Version one reports these as not veri
 
 ## Build plan
 
-### Phase 1: Runner
+### Phase 1: Runner (done)
 
 Build the step file format, container lifecycle, step execution, checks and report. No models.
 
 Done when: it correctly passes a working sample repository, fails a broken one with the right step and output, and leaves no containers behind.
 
-### Phase 2: Extractor
+### Phase 2: Agent-driven loop (done)
 
-Turn a README into the step file format. First, write the expected steps by hand for 10 real READMEs, to use as the test set.
+Make the tool easy for an existing coding agent to drive: a JSON report on stdout (`--json`), the step file schema (`rmtc schema`) and AGENTS.md with the loop and its rules. The agent writes the steps from the README, diagnoses failures, patches the README and reruns until the verifier passes.
 
-Done when: extracted steps match the hand written ones to an accuracy target you set before running the test.
+Done when: an agent, given only AGENTS.md and a repository, can take a README from broken to verified without a model API key.
 
 Release point: a check only version other developers can install and use.
 
-### Phase 3: Diagnoser
+### Phase 3: MCP server
 
-Classify each failure as a documentation problem, a code problem, an environment limit or unknown, with evidence.
+Expose run and validate as MCP tools, so agents can call the tool natively instead of through the shell.
 
-Done when: it names the correct cause on repositories you broke on purpose.
+### Phase 4: Optional model-driven mode
 
-### Phase 4: Fixer and verifier
+For autonomous runs and CI, with no agent in the loop: extractor, diagnoser and fixer backed by any OpenAI compatible API, with the same code verifier. First, write the expected steps by hand for 10 real READMEs, to use as the test set.
 
-Produce a README patch and verify it with a clean run. Run a failing step again before diagnosing it, to catch flaky failures.
-
-Done when: every patch reported as fixed passes from a fresh container.
+Done when: extracted steps match the hand written ones to an accuracy target you set before running the test.
 
 ### Phase 5: Release
 
@@ -195,15 +196,17 @@ Done when: the results are published. Review every patch yourself before opening
 | False passes | The most harmful error, target zero |
 | False failures | Too many and people stop trusting it |
 | Fix rate on documentation problems | Shows whether the fixer is useful |
-| Tokens and minutes per repository | Shows whether the free tier is practical |
+| Agent turns and minutes per repository | Shows whether the agent-driven loop is practical |
+| Tokens per repository (model-driven mode) | Shows whether the free tier is practical |
 
-## Before building
+## Prior art
 
 Try Runme and Doc Detective, which also run steps taken from documentation. Write down what they do well and what this tool does differently. The intended difference is that it works on an ordinary README with no special markup, then diagnoses and fixes what fails.
 
 ## Open questions
 
 1. Final name.
-2. Licence.
-3. Whether to allow network access during service and check steps, or only during installs.
-4. How to handle a README with several alternative setup paths, such as pip, Docker and Poetry.
+2. Whether to keep the optional model-driven mode, or to rely on agents only.
+3. How to handle a README with several alternative setup paths, such as pip, Docker and Poetry.
+
+Settled so far: MIT licence; network access only during command steps by default (`installs-only`); host and LAN blocked inside the container unless the user allows it.
