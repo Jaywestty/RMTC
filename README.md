@@ -15,6 +15,13 @@ uv sync
 uv run rmtc --help
 ```
 
+Or install it as a tool:
+
+```bash
+uv tool install git+https://github.com/Jaywestty/RMTC
+rmtc --help
+```
+
 ## Use
 
 Write a step file (YAML) that describes the README's instructions, then run it against a local project directory or a public repository URL:
@@ -77,6 +84,7 @@ Unless `allow_host_network: true` is set, the runner installs firewall rules ins
 
 ```bash
 uv run pytest
+uv run rmtc run steps.yaml --repo .   # the tool's own check on itself
 ```
 
 Container tests need a running Docker engine and are skipped otherwise.
