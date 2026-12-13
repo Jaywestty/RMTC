@@ -5,6 +5,10 @@ steps:
     type: command
     run: pip install -r requirements.txt
     timeout_seconds: 300
+  - id: verify-install
+    type: command
+    run: python -c "import app; print('app imports')"
+    timeout_seconds: 60
   - id: serve
     type: service
     run: python app.py
