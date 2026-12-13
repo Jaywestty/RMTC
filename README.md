@@ -25,7 +25,16 @@ uv run rmtc run steps.yaml --repo path/to/project --report-dir rmtc-reports
 
 Exit codes: `0` passed, `1` failed, `2` partial (nothing failed, but some steps were not verified), `3` error.
 
-`rmtc validate steps.yaml` checks a step file without running anything.
+`rmtc validate steps.yaml` checks a step file without running anything, and `rmtc schema` prints the step file's JSON schema.
+
+### With an agent
+
+If you already have a coding agent (Claude Code, Codex, OpenCode, ...), it can drive the whole loop without a model API key: the agent writes the step file from the README, runs the tool, reads the JSON report and patches the README until a clean rerun passes. Point your agent at [AGENTS.md](AGENTS.md) for the loop and its rules.
+
+```bash
+rmtc run steps.yaml --repo . --json   # JSON report on stdout, for the agent to read
+rmtc schema                          # JSON schema, so the agent can write a valid step file
+```
 
 ## Step file
 

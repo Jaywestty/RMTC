@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
 
-from .models import NetworkPolicy, RunStatus
+from .models import NetworkPolicy, RunResult, RunStatus, StepFile
 from .report import write_reports
 from .runner import Runner
 from .stepfile import StepFileError, load_stepfile
@@ -43,6 +44,13 @@ def run(
         Optional[NetworkPolicy],
         typer.Option("--network", help="Override the step file's network policy."),
     ] = None,
+    json_output: Annotated[
+        bool,
+        typer.Option(
+            "--json",
+            help="Print the JSON report to stdout instead of writing report files.",
+        ),
+    ] = False,
 ) -> None:
     """Run every step in a fresh container and report the outcome."""
     if not repo.is_dir():
@@ -60,6 +68,11 @@ def run(
 
     runner = Runner(step_file, repo, network=network)
     result = runner.run()
+
+    if json_output:
+        typer.echo(result.model_dump_json(indent=2))
+        raise typer.Exit(code=result.exit_code)
+
     json_path, markdown_path = write_reports(result, report_dir)
 
     typer.secho(f"result: {result.status.value}", fg=_COLORS[result.status], bold=True)
@@ -85,3 +98,18 @@ def validate(
         f"OK: {len(step_file.steps)} step(s), image {step_file.image}",
         fg=typer.colors.GREEN,
     )
+
+
+@app.command()
+def schema(
+    report: Annotated[
+        bool,
+        typer.Option(
+            "--report",
+            help="Print the run report schema instead of the step file schema.",
+        ),
+    ] = False,
+) -> None:
+    """Print the JSON schema of the step file (or of a run report) for tooling and agents."""
+    model = RunResult if report else StepFile
+    typer.echo(json.dumps(model.model_json_schema(), indent=2))
