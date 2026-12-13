@@ -42,6 +42,8 @@ Flow: extract, run, diagnose, fix, verify. The diagnose, fix and verify loop sto
 
 The default mode is agent-driven: the developer's coding agent plays the extractor, diagnoser and fixer roles through the command line (see AGENTS.md), so no model API key is needed - the agent uses the subscription the developer already has. An optional model-driven mode calls any OpenAI compatible API instead, for autonomous runs and CI. In both modes the runner and verifier are code, and their verdict is the only one that counts.
 
+The loop is plan, execute, verify: the steps are planned from the README (each with the result it should prove), executed by the runner, and verified against the outcome - including the state that earlier steps were supposed to leave behind - before anything is reported as working. A failed verification goes back to planning with the diagnosis.
+
 ### Step types
 
 | Type | Example | How it is checked |
