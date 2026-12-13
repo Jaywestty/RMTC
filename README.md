@@ -17,10 +17,11 @@ uv run rmtc --help
 
 ## Use
 
-Write a step file (YAML) that describes the README's instructions, then run it against the project directory:
+Write a step file (YAML) that describes the README's instructions, then run it against a local project directory or a public repository URL:
 
 ```bash
 uv run rmtc run steps.yaml --repo path/to/project --report-dir rmtc-reports
+uv run rmtc run steps.yaml --repo https://github.com/owner/project.git
 ```
 
 Exit codes: `0` passed, `1` failed, `2` partial (nothing failed, but some steps were not verified), `3` error.
