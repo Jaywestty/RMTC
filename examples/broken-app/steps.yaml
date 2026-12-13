@@ -1,0 +1,16 @@
+image: python:3.12-slim
+network: installs-only
+steps:
+  - id: install
+    type: command
+    run: pip install -r requirements.txt
+    timeout_seconds: 300
+  - id: serve
+    type: service
+    run: python app.py
+    port: 8000
+    timeout_seconds: 60
+  - id: home
+    type: http_check
+    url: http://127.0.0.1:8000/
+    expect_status: 200
