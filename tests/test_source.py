@@ -1,8 +1,11 @@
+import shutil
 import subprocess
 
 import pytest
 
 from rmtc.source import SourceError, is_url, prepared_repo
+
+requires_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
 
 def test_is_url():
@@ -47,6 +50,7 @@ def _make_git_repo(path):
     )
 
 
+@requires_git
 def test_clones_a_url_into_a_temp_directory(tmp_path):
     origin = tmp_path / "origin"
     _make_git_repo(origin)
@@ -56,6 +60,7 @@ def test_clones_a_url_into_a_temp_directory(tmp_path):
     assert not cloned.exists()
 
 
+@requires_git
 def test_bad_url_raises(tmp_path):
     with pytest.raises(SourceError, match="could not clone"):
         with prepared_repo((tmp_path / "missing").as_uri()):
