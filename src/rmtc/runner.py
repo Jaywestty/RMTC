@@ -24,6 +24,7 @@ from .models import (
 )
 from .redact import redact, tail
 from .session import SessionError, ShellSession, StepTimeout
+from .source import SourceError, prepared_repo
 
 LOG_DIR = "/tmp/rmtc"
 
@@ -34,12 +35,12 @@ class Runner:
     def __init__(
         self,
         step_file: StepFile,
-        repo_path: Path,
+        repo: str | Path,
         *,
         network: NetworkPolicy | None = None,
     ) -> None:
         self.step_file = step_file
-        self.repo_path = Path(repo_path)
+        self.repo = str(repo)
         self.network = network or step_file.network
         self.run_id = (
             datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3)
@@ -51,7 +52,7 @@ class Runner:
         result = RunResult(
             run_id=self.run_id,
             status=RunStatus.passed,
-            repo=str(self.repo_path),
+            repo=self.repo,
             image=self.step_file.image,
             network=self.network,
         )
@@ -66,44 +67,48 @@ class Runner:
 
         results: list[StepResult] = []
         try:
-            with Sandbox(
-                client,
-                image=self.step_file.image,
-                repo_path=self.repo_path,
-                workdir=self.step_file.workdir,
-                env=self.step_file.env,
-                network=self.network,
-                allow_host_network=self.step_file.allow_host_network,
-                run_as=self.step_file.run_as,
-                run_id=self.run_id,
-            ) as sandbox:
-                if self.step_file.allow_host_network and self.network is not NetworkPolicy.never:
-                    result.warnings.append(
-                        "host/LAN isolation is disabled by 'allow_host_network'"
-                    )
-                session = sandbox.open_session()
-                try:
-                    session.run('export PATH="$HOME/.local/bin:$PATH"', timeout=30)
-                    stopped = False
-                    for step in self.step_file.steps:
-                        if stopped:
-                            results.append(
-                                StepResult(
-                                    id=step.id,
-                                    type=step.type,
-                                    status=StepStatus.not_verified,
-                                    detail="not run: an earlier step failed",
+            with prepared_repo(self.repo) as repo_path:
+                with Sandbox(
+                    client,
+                    image=self.step_file.image,
+                    repo_path=repo_path,
+                    workdir=self.step_file.workdir,
+                    env=self.step_file.env,
+                    network=self.network,
+                    allow_host_network=self.step_file.allow_host_network,
+                    run_as=self.step_file.run_as,
+                    run_id=self.run_id,
+                ) as sandbox:
+                    if (
+                        self.step_file.allow_host_network
+                        and self.network is not NetworkPolicy.never
+                    ):
+                        result.warnings.append(
+                            "host/LAN isolation is disabled by 'allow_host_network'"
+                        )
+                    session = sandbox.open_session()
+                    try:
+                        session.run('export PATH="$HOME/.local/bin:$PATH"', timeout=30)
+                        stopped = False
+                        for step in self.step_file.steps:
+                            if stopped:
+                                results.append(
+                                    StepResult(
+                                        id=step.id,
+                                        type=step.type,
+                                        status=StepStatus.not_verified,
+                                        detail="not run: an earlier step failed",
+                                    )
                                 )
-                            )
-                            continue
-                        sandbox.set_network(step.type is StepType.command)
-                        step_result = self._run_step(step, session)
-                        results.append(step_result)
-                        if step_result.status is StepStatus.failed:
-                            stopped = True
-                finally:
-                    session.close()
-        except SandboxError as exc:
+                                continue
+                            sandbox.set_network(step.type is StepType.command)
+                            step_result = self._run_step(step, session)
+                            results.append(step_result)
+                            if step_result.status is StepStatus.failed:
+                                stopped = True
+                    finally:
+                        session.close()
+        except (SourceError, SandboxError) as exc:
             result.status = RunStatus.error
             result.error = str(exc)
             result.steps = results
